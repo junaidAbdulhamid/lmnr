@@ -9,6 +9,7 @@ import {
   IconBrowserUse,
   IconCrewAI,
   IconGemini,
+  IconGroq,
   IconLangchain,
   IconMistral,
   IconOpenAI,
@@ -28,7 +29,7 @@ const integrations: Integration[] = [
   {
     name: "OpenTelemetry",
     icon: <IconOpenTelemetry className="h-6 w-6" />,
-    link: "https://docs.lmnr.ai/tracing/integrations/opentelemetry",
+    link: "https://docs.lmnr.ai/tracing/otel",
   },
   {
     name: "LangGraph",
@@ -90,6 +91,11 @@ const integrations: Integration[] = [
     icon: <IconAmazonBedrock className="w-6 h-6 text-white" />,
     link: "https://docs.lmnr.ai/tracing/integrations/bedrock",
   },
+  {
+    name: "Groq",
+    icon: <IconGroq className="w-6 h-6" />,
+    link: "https://docs.lmnr.ai/tracing/integrations/groq",
+  },
 ];
 
 interface FrameworksGridProps {
@@ -116,9 +122,9 @@ export default function FrameworksGrid({
             rel="noopener noreferrer"
             target="_blank"
             href={integration.link}
-            className={`flex flex-col items-center group ${itemClassName}`}
+            className={`flex flex-col items-center group w-16 ${itemClassName}`}
           >
-            <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center hover:bg-white/20 transition-colors">
+            <div className="w-12 h-12 rounded-lg flex flex-col items-center justify-center hover:bg-white/20 transition-colors">
               {integration.icon || <span className="text-2xl">{integration.emoji}</span>}
             </div>
             {showLabels && <span className={`text-xs mt-2 text-center ${labelTextColor}`}>{integration.name}</span>}
