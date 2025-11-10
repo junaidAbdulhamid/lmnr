@@ -2,46 +2,29 @@
 
 import { RefObject } from "react";
 
+import TimeSeriesChart from "@/components/charts/time-series-chart";
+import { ChartSkeleton } from "@/components/charts/time-series-chart/skeleton";
 import { useTracesStoreContext } from "@/components/traces/traces-store";
-import { Skeleton } from "@/components/ui/skeleton";
-
-import Chart from "./chart";
 
 interface TracesChartProps {
   className?: string;
   containerRef: RefObject<HTMLDivElement | null>;
 }
 
-const SKELETON_BAR_WIDTH = 40;
+const chartConfig = {
+  successCount: {
+    label: "success",
+    color: "hsl(var(--success-bright))",
+    stackId: "stack",
+  },
+  errorCount: {
+    label: "error",
+    color: "hsl(var(--destructive-bright))",
+    stackId: "stack",
+  },
+} as const;
 
-const ChartSkeleton = () => {
-  const getHeight = (index: number) => 20 + ((index * 17 + index * index) % 32);
-
-  return (
-    <div>
-      <div className="flex flex-col gap-1 pt-4 pb-3">
-        <div className="h-36 w-full flex items-end justify-between gap-2">
-          {Array.from({ length: 48 }).map((_, i) => (
-            <Skeleton
-              key={i}
-              className="rounded-t"
-              style={{
-                width: `${SKELETON_BAR_WIDTH}px`,
-                height: `${getHeight(i)}%`,
-              }}
-            />
-          ))}
-        </div>
-        <div className="flex items-end justify-between gap-2">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <Skeleton key={i} className="rounded-t w-8 h-4" />
-          ))}
-        </div>
-      </div>
-      <Skeleton className="h-4 w-20" />
-    </div>
-  );
-};
+const fields = ["successCount", "errorCount"] as const;
 
 export default function TracesChart({ className, containerRef }: TracesChartProps) {
   const { stats, isLoadingStats, chartContainerWidth } = useTracesStoreContext((state) => ({
@@ -52,7 +35,16 @@ export default function TracesChart({ className, containerRef }: TracesChartProp
 
   return (
     <div ref={containerRef} className={className}>
-      {!stats && isLoadingStats ? <ChartSkeleton /> : <Chart data={stats ?? []} containerWidth={chartContainerWidth} />}
+      {!stats && isLoadingStats ? (
+        <ChartSkeleton />
+      ) : (
+        <TimeSeriesChart
+          data={stats ?? []}
+          chartConfig={chartConfig}
+          fields={fields}
+          containerWidth={chartContainerWidth}
+        />
+      )}
     </div>
   );
 }
