@@ -56,19 +56,29 @@ const meanTrialColumns = (trials: EvalRow[], columnIds: string[]): EvalRow => {
   );
 };
 
-/** One `{ scores }` per Task (mean over its Trials), so run stats weigh every Task equally. */
-export const taskMeanScores = (rows: { task_id: string; scores: unknown }[]): { scores?: Record<string, number> }[] => {
+export type TrialScoreRow = { task_id: string; scores: unknown };
+
+/**
+ * One score map per Task, in first-seen order. Each score is the mean over the
+ * Trials that reported it; a Trial that omitted the score does not pull the
+ * mean toward 0. A Task with no numeric scores maps to `{}` and still counts
+ * toward the run's size.
+ */
+export const perTaskScoreMeans = (rows: TrialScoreRow[]): Map<string, Record<string, number>> => {
   const byTask = new Map<string, Record<string, number>[]>();
   for (const row of rows) {
     const sets = byTask.get(row.task_id) ?? [];
     sets.push(parseScores(row.scores));
     byTask.set(row.task_id, sets);
   }
-  return [...byTask.values()].map((sets) => {
-    const scores = meanScores(sets);
-    return { scores: Object.keys(scores).length > 0 ? scores : undefined };
-  });
+  return new Map([...byTask].map(([taskId, sets]) => [taskId, meanScores(sets)]));
 };
+
+/** One `{ scores }` per Task (mean over its Trials), so run stats weigh every Task equally. */
+export const taskMeanScores = (rows: TrialScoreRow[]): { scores?: Record<string, number> }[] =>
+  [...perTaskScoreMeans(rows).values()].map((scores) => ({
+    scores: Object.keys(scores).length > 0 ? scores : undefined,
+  }));
 
 export const isTaskGroupRow = (row: EvalRow): boolean => row["isTaskGroup"] === true;
 

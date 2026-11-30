@@ -3,8 +3,11 @@
 import { ArrowRight } from "lucide-react";
 
 import { type AggregationKind, pctChange } from "@/components/evaluation/metrics-panel/utils";
+import { type PairedScoreComparison } from "@/lib/evaluation/paired-bootstrap";
 import { type EvaluationScoreStatistics } from "@/lib/evaluation/types";
 import { cn, isValidNumber } from "@/lib/utils";
+
+import PairedComparisonNote, { type PairedComparisonStatus } from "./paired-comparison";
 
 interface ScoreCardItemProps {
   name: string;
@@ -14,6 +17,13 @@ interface ScoreCardItemProps {
   isComparison?: boolean;
   /** Resolved score direction. Absent = higher is better. */
   isHigherBetter?: boolean;
+  /** Present only in comparison mode. The interval is for Average, so other aggregations ignore it. */
+  pairedStatus?: PairedComparisonStatus;
+  paired?: PairedScoreComparison;
+  nCurrentTasks?: number;
+  nComparedTasks?: number;
+  pairedReplicates?: number;
+  pairedLevel?: number;
 }
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -35,6 +45,12 @@ export default function ScoreCardItem({
   comparedStatistics,
   isComparison,
   isHigherBetter = true,
+  pairedStatus,
+  paired,
+  nCurrentTasks,
+  nComparedTasks,
+  pairedReplicates,
+  pairedLevel,
 }: ScoreCardItemProps) {
   const cur = scalarFor(aggregation, statistics);
   const cmp = isComparison ? scalarFor(aggregation, comparedStatistics) : undefined;
@@ -76,6 +92,16 @@ export default function ScoreCardItem({
           </span>
         )}
       </div>
+      {isComparison && aggregation === "avg" && pairedStatus && (
+        <PairedComparisonNote
+          status={pairedStatus}
+          comparison={paired}
+          nCurrentTasks={nCurrentTasks}
+          nComparedTasks={nComparedTasks}
+          replicates={pairedReplicates}
+          level={pairedLevel}
+        />
+      )}
     </div>
   );
 }

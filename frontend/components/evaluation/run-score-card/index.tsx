@@ -4,8 +4,10 @@ import { useCallback, useMemo } from "react";
 
 import { AggregationSelect, useAggregation } from "@/components/evaluation/metrics-panel/aggregation-select";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { type PairedBootstrapComparison } from "@/lib/evaluation/paired-bootstrap";
 import { type EvaluationScoreDistributionBucket, type EvaluationScoreStatistics } from "@/lib/evaluation/types";
 
+import { type PairedComparisonStatus } from "./paired-comparison";
 import ScoreCardItem from "./score-card-item";
 import ScoresVisibilityPopover from "./scores-visibility-popover";
 
@@ -20,6 +22,9 @@ interface RunScoreCardProps {
   isComparison?: boolean;
   /** Resolved score directions (name -> isHigherBetter). Absent = higher is better. */
   scoreDirections?: Record<string, boolean>;
+  /** Server-computed paired bootstrap. Only rendered while the aggregation is Average. */
+  pairedStatus?: PairedComparisonStatus;
+  pairedComparison?: PairedBootstrapComparison;
 }
 
 // Stable default refs so useLocalStorage's memoization doesn't churn.
@@ -49,6 +54,8 @@ export default function RunScoreCard({
   comparedAllStatistics,
   isComparison,
   scoreDirections,
+  pairedStatus,
+  pairedComparison,
 }: RunScoreCardProps) {
   // allDistributions/comparedAllDistributions are still accepted (and shipped by
   // the API) for future histogram charts; the shields read exact stats now.
@@ -98,6 +105,12 @@ export default function RunScoreCard({
             comparedStatistics={comparedAllStatistics?.[name] ?? null}
             isComparison={isComparison}
             isHigherBetter={scoreDirections?.[name] ?? true}
+            pairedStatus={pairedStatus}
+            paired={pairedComparison?.scores[name]}
+            nCurrentTasks={pairedComparison?.nCurrentTasks}
+            nComparedTasks={pairedComparison?.nComparedTasks}
+            pairedReplicates={pairedComparison?.replicates}
+            pairedLevel={pairedComparison?.level}
           />
         ))}
       </div>

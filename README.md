@@ -9,6 +9,12 @@
 
 [Laminar](https://laminar.sh) is an open-source observability platform purpose-built for AI agents.
 
+## This copy
+
+This repository is a public copy of [lmnr-ai/lmnr](https://github.com/lmnr-ai/lmnr) branch `dev` at `30e4837e6ca766b6145b3d74ee8329c7755b0f24`, published by [@junaidAbdulhamid](https://github.com/junaidAbdulhamid). Upstream development continues in that repository. Pull requests there target `dev` (see `CONTRIBUTING.md`).
+
+`cursor/paired-bootstrap-eval-ci-0259` adds a paired bootstrap confidence interval to the evaluation compare view ([lmnr-ai/lmnr#2503](https://github.com/lmnr-ai/lmnr/issues/2503)). `UPSTREAM_PR.md` is a draft of that change for the upstream repository. Nothing here opens a pull request against `lmnr-ai/lmnr`.
+
 - [x] Tracing. [Docs](https://laminar.sh/docs/tracing/introduction)
     - [x] OpenTelemetry-native powerful tracing SDK - 1 line of code to automatically trace **Vercel AI SDK, Browser Use, Stagehand, LangChain, OpenAI, Anthropic, Gemini, and more**.
 - [x] Signals. [Docs](https://laminar.sh/docs/signals/introduction)

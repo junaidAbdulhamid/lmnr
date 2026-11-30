@@ -40,6 +40,7 @@ import { useInfiniteScroll } from "@/components/ui/infinite-datatable/hooks";
 import { useTableConfigStore, useTableView } from "@/components/ui/infinite-datatable/model/table-config-store";
 import { InfiniteDataTableProvider } from "@/components/ui/infinite-datatable/model/table-store";
 import { swrFetcher } from "@/lib/api/fetch-api";
+import { type PairedBootstrapComparison } from "@/lib/evaluation/paired-bootstrap";
 import { groupTrialsIntoTasks, isTaskGroupRow } from "@/lib/evaluation/task-groups";
 import {
   type EvalRow,
@@ -141,6 +142,25 @@ function EvaluationContent({ evaluations, evaluationId, datasets, evalDataset }:
   const { data: targetStatsData } = useSWR<EvaluationStatsPayload>(targetStatsUrl, swrFetcher, {
     revalidateOnFocus: false,
   });
+
+  // Paired bootstrap for the Average cards. Same filters as the shields, so the
+  // interval describes the rows on screen. Null until a compared run is picked.
+  const compareUrl = useMemo(() => {
+    if (!targetId) return null;
+    const urlParams = buildStatsParams(
+      { search, filter, sortBy: sortBy ?? null, sortDirection: sortDirection?.toUpperCase() ?? null },
+      columnDefs,
+      scoreNames
+    );
+    urlParams.set("targetId", targetId);
+    return `/api/projects/${params.projectId}/evaluations/${evaluationId}/compare?${urlParams.toString()}`;
+  }, [params.projectId, evaluationId, targetId, search, filter, sortBy, sortDirection, columnDefs, scoreNames]);
+
+  const {
+    data: comparisonData,
+    error: comparisonError,
+    isLoading: isComparisonLoading,
+  } = useSWR<PairedBootstrapComparison>(compareUrl, swrFetcher, { revalidateOnFocus: false });
 
   // Trials fetcher — depends on columnDefs (custom column SQL, etc).
   // SQL strings are stable across cosmetic columnDefs changes; JSON.stringify
@@ -386,6 +406,10 @@ function EvaluationContent({ evaluations, evaluationId, datasets, evalDataset }:
                   comparedAllDistributions={targetStatsData?.allDistributions}
                   isComparison={isComparison}
                   scoreDirections={scoreDirections}
+                  pairedStatus={
+                    !isComparison ? undefined : comparisonError ? "error" : isComparisonLoading ? "loading" : "ready"
+                  }
+                  pairedComparison={comparisonData}
                 />
                 <div className="flex min-h-0 flex-1 overflow-hidden">{table}</div>
               </div>

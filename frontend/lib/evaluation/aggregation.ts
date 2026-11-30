@@ -15,7 +15,9 @@ const QUANTILE_FOR: Record<"median" | "p90" | "p95" | "p99", number> = {
 // Linear-interpolation quantile (numpy 'linear' / Excel PERCENTILE.INC), q in [0, 1].
 // `sorted` MUST be ascending and non-empty. median (q=0.5) collapses to the
 // average of the two middle values for even-length inputs.
-function quantile(sorted: number[], q: number): number {
+// Shared with the paired-bootstrap CI so "percentile" means the same thing
+// as the p90/p95/p99 aggregates.
+export function linearQuantile(sorted: number[], q: number): number {
   if (sorted.length === 1) return sorted[0];
   const pos = (sorted.length - 1) * q;
   const lo = Math.floor(pos);
@@ -34,10 +36,10 @@ export function computeScoreAggregates(values: number[]): Record<ScoreAggregatio
     sum,
     min: sorted[0],
     max: sorted[sorted.length - 1],
-    median: quantile(sorted, QUANTILE_FOR.median),
-    p90: quantile(sorted, QUANTILE_FOR.p90),
-    p95: quantile(sorted, QUANTILE_FOR.p95),
-    p99: quantile(sorted, QUANTILE_FOR.p99),
+    median: linearQuantile(sorted, QUANTILE_FOR.median),
+    p90: linearQuantile(sorted, QUANTILE_FOR.p90),
+    p95: linearQuantile(sorted, QUANTILE_FOR.p95),
+    p99: linearQuantile(sorted, QUANTILE_FOR.p99),
   };
 }
 
@@ -65,7 +67,7 @@ export function aggregateScore(values: number[], fn: ScoreAggregation): number |
     default: {
       // median / p90 / p95 / p99 need order.
       const sorted = [...values].sort((a, b) => a - b);
-      return quantile(sorted, QUANTILE_FOR[fn]);
+      return linearQuantile(sorted, QUANTILE_FOR[fn]);
     }
   }
 }
