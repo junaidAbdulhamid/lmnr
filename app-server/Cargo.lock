@@ -3447,9 +3447,9 @@ dependencies = [
 
 [[package]]
 name = "jwks_client_rs"
-version = "0.6.12"
+version = "0.6.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5deaa903d81c10386c100c8ae6dea6f8c5ae425a084c335c80a7e6bc51ce8f98"
+checksum = "d033aa29d202a6cdd4ef8e493a3109e567c56564fcc4e4fbc35a0d314a8cdd37"
 dependencies = [
  "async-trait",
  "chrono",
