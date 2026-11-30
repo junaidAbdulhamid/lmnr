@@ -1,0 +1,15 @@
+/* Drop target while dragging or resizing; !important beats react-grid-layout's own placeholder styles. */
+.react-grid-placeholder {
+    background: var(--color-emphasis-1) !important;
+    border-radius: 0.5rem !important;
+    opacity: 1 !important;
+    transition: all 0.2s ease !important;
+}
+
+.react-draggable-transparent-selection { user-select: none; }
+
+/* react-grid-layout stacks a resizing item (z 1) under the placeholder (z 2); dragging already sits above at 3. */
+.react-grid-item.resizing { z-index: 3; }
+
+/* react-grid-layout eases the post-resize snap and neighbour reflow over 200ms, which reads as lag. */
+.react-grid-item { transition-duration: 120ms; }

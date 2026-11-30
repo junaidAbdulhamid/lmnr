@@ -1,0 +1,238 @@
+"use client";
+
+import { debounce } from "lodash";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useFormContext, useWatch } from "react-hook-form";
+
+import { type ChartConfig, ChartType, resolveDisplayMode } from "@/components/chart-builder/types";
+import { type ColumnInfo, transformDataToColumns } from "@/components/chart-builder/utils";
+import ChartPreviewContent from "@/components/dashboards/editor/chart-preview-content";
+import ChartPreviewPane from "@/components/dashboards/editor/chart-preview-pane";
+import { useDashboardEditorStoreContext } from "@/components/dashboards/editor/dashboard-editor-store";
+import EditorLayout from "@/components/dashboards/editor/editor-layout";
+import EditorSidebar from "@/components/dashboards/editor/editor-sidebar";
+import { QueryBuilderFields } from "@/components/dashboards/editor/fields";
+import FreeformForm from "@/components/dashboards/editor/freeform-form";
+import {
+  buildQueryStructure,
+  injectIdMetrics,
+  needsTimeSeries,
+  savedHorizontalBarAxes,
+} from "@/components/dashboards/editor/utils";
+import { toTimeParameters, useDashboardTimeRange } from "@/components/dashboards/time-range";
+import { type QueryStructure } from "@/lib/actions/sql/types.ts";
+
+export const Form = ({ isLoadingChart }: { isLoadingChart: boolean }) => {
+  const editorMode = useDashboardEditorStoreContext((state) => state.editorMode);
+
+  return editorMode === "sql" ? <FreeformForm /> : <VisualForm isLoadingChart={isLoadingChart} />;
+};
+
+const VisualForm = ({ isLoadingChart }: { isLoadingChart: boolean }) => {
+  const { projectId } = useParams();
+  const { control, formState, getValues, handleSubmit } = useFormContext<QueryStructure>();
+
+  const timeRange = useDashboardTimeRange();
+  const { chart, setQuery, setChartConfig, executeQuery, data, setLoading, setError } = useDashboardEditorStoreContext(
+    (state) => ({
+      chart: state.chart,
+      setQuery: state.setQuery,
+      setChartConfig: state.setChartConfig,
+      executeQuery: state.executeQuery,
+      data: state.data,
+      setLoading: state.setLoading,
+      setError: state.setError,
+    })
+  );
+
+  const formValues = useWatch({ control });
+
+  // Ref to the latest chart so generateAndExecuteQuery reads fresh tableColumnConfig
+  // without re-creating the callback on every column reorder/resize (which would
+  // re-trigger the debounced query execution).
+  const chartRef = useRef(chart);
+  useEffect(() => {
+    chartRef.current = chart;
+  }, [chart]);
+
+  const columns: ColumnInfo[] = useMemo(() => transformDataToColumns(data), [data]);
+
+  const chartType = chart.settings.config.type;
+  const displayMode = resolveDisplayMode(chart.settings.config);
+
+  const chartConfig = useMemo(() => {
+    const { metrics, dimensions } = formValues;
+
+    if (!chartType || !metrics?.[0]) {
+      return null;
+    }
+
+    if (chartType === ChartType.Table) {
+      const tableConfig = chart.settings.config.type === ChartType.Table ? chart.settings.config : null;
+      return {
+        type: chartType,
+        displayMode: "none" as const,
+        tableColumnConfig: tableConfig?.tableColumnConfig,
+      };
+    }
+
+    // Read through the ref: this memo feeds setChartConfig, so depending on the saved axes would loop.
+    const savedAxes = savedHorizontalBarAxes(
+      { ...chartRef.current.settings.config, type: chartType },
+      metrics.filter((m) => !!m),
+      dimensions
+    );
+    if (savedAxes) {
+      return { type: chartType, ...savedAxes, breakdown: undefined, displayMode: "none" as const };
+    }
+
+    const isTimeSeries = needsTimeSeries(chartType);
+    const isHorizontalBar = chartType === ChartType.HorizontalBarChart;
+    const firstMetric = metrics[0];
+    const metricValue = firstMetric.alias || (firstMetric.fn === "raw" ? "value" : firstMetric.column);
+
+    if (chartType === ChartType.Value) {
+      return { type: chartType, y: metricValue, displayMode: "none" as const };
+    }
+
+    const dimensionValue = isTimeSeries ? "time" : dimensions?.[0] || columns[0]?.name || "x";
+
+    return {
+      type: chartType,
+      x: isHorizontalBar ? metricValue : dimensionValue,
+      y: isHorizontalBar ? dimensionValue : metricValue,
+      breakdown: isTimeSeries ? dimensions?.[0] : undefined,
+      displayMode: "none" as const,
+    };
+    // NOTE: deliberately omitting `columns` — it's derived from `data` which is
+    // set by executeQuery, so including it creates an infinite re-fetch cycle.
+    // The `columns[0]?.name` fallback below uses the value from the previous
+    // render's closure, which is acceptable for this UI.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartType, formValues]);
+
+  const chartConfigForRendering = useMemo((): ChartConfig | null => {
+    if (!chartConfig) return null;
+    if (chartConfig.type === ChartType.Table && chart.settings.config.type === ChartType.Table) {
+      return {
+        ...chartConfig,
+        displayMode,
+        tableColumnConfig: chart.settings.config.tableColumnConfig,
+      };
+    }
+    return { ...chartConfig, displayMode };
+  }, [chartConfig, displayMode, chart.settings.config]);
+
+  // Hidden columns are derived from the form's metrics plus any runtime-injected
+  // click-target IDs — each metric carries its own `hidden` flag. No separate
+  // hiddenColumns array to keep in sync.
+  const hiddenColumns = useMemo(() => {
+    const formMetrics = (formValues.metrics ?? []).filter((m): m is QueryStructure["metrics"][number] => !!m?.fn);
+    const resolved = injectIdMetrics(
+      formMetrics,
+      formValues.dimensions as string[] | undefined,
+      formValues.table,
+      chartType
+    );
+    return resolved
+      .filter((m) => m.hidden)
+      .map((m) => m.alias ?? m.column ?? "")
+      .filter((c) => c.length > 0);
+  }, [formValues.metrics, formValues.dimensions, formValues.table, chartType]);
+
+  const generateAndExecuteQuery = useCallback(async () => {
+    if (!formState.isValid || !projectId) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const isTable = chartType === ChartType.Table;
+      const queryStructure = buildQueryStructure(getValues(), chartType);
+
+      const sqlResponse = await fetch(`/api/projects/${projectId}/sql/from-json`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queryStructure }),
+      });
+
+      const sqlData = await sqlResponse.json();
+
+      if (!sqlResponse.ok || !sqlData.success) {
+        throw new Error(sqlData.error || "Failed to convert query structure to SQL");
+      }
+
+      // Update store with new query and config
+      setQuery(sqlData.sql);
+      if (chartConfig) {
+        const liveConfig = chartRef.current.settings.config;
+        const updatedConfig = {
+          ...chartConfig,
+          displayMode,
+          ...(isTable && liveConfig.type === ChartType.Table
+            ? { tableColumnConfig: liveConfig.tableColumnConfig }
+            : {}),
+        };
+        setChartConfig(updatedConfig as ChartConfig);
+      }
+
+      await executeQuery(projectId as string, toTimeParameters(timeRange));
+    } catch (err) {
+      console.error("Failed to generate and execute query:", err);
+      const errorMessage = err instanceof Error ? err.message : "Failed to generate and execute query";
+      setError(errorMessage);
+      setLoading(false);
+    }
+  }, [
+    formState.isValid,
+    projectId,
+    chartConfig,
+    displayMode,
+    getValues,
+    setQuery,
+    setChartConfig,
+    executeQuery,
+    setLoading,
+    setError,
+    chartType,
+    timeRange,
+  ]);
+
+  // Single debounced effect that re-executes when form values or the URL's time range
+  // (through generateAndExecuteQuery) change.
+  useEffect(() => {
+    if (isLoadingChart) {
+      return;
+    }
+
+    const debouncedExecution = debounce(() => {
+      if (formState.isValid) {
+        generateAndExecuteQuery();
+      }
+    }, 300);
+
+    debouncedExecution();
+
+    return () => {
+      debouncedExecution.cancel();
+    };
+  }, [formValues, formState.isValid, generateAndExecuteQuery, handleSubmit, isLoadingChart]);
+
+  return (
+    <EditorLayout
+      sidebar={
+        <EditorSidebar isLoading={isLoadingChart} saveDisabled={!formState.isValid || !chartConfig}>
+          <QueryBuilderFields />
+        </EditorSidebar>
+      }
+      preview={
+        <ChartPreviewPane name={chart.name}>
+          <ChartPreviewContent config={chartConfigForRendering} hiddenColumns={hiddenColumns} />
+        </ChartPreviewPane>
+      }
+    />
+  );
+};

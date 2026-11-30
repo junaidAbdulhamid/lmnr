@@ -1,0 +1,229 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { ChevronsRight, Layers, Maximize, Radio, User } from "lucide-react";
+import NextLink from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { memo, useCallback, useMemo, useState } from "react";
+import { shallow } from "zustand/shallow";
+
+import { TraceTagsButton, TraceTagsPills, useTraceTags } from "@/components/tags/trace-tags-list";
+import SessionPreview from "@/components/traces/session-preview";
+import ShareTraceButton from "@/components/traces/share-trace-button";
+import TraceViewSearch from "@/components/traces/trace-view/search";
+import { type TraceViewSpan, useTraceViewStore } from "@/components/traces/trace-view/store";
+import { useTraceSignals } from "@/components/traces/trace-view/use-trace-signals";
+import { useTraceViewTab } from "@/components/traces/trace-view/use-trace-view-tab";
+import UserPreview from "@/components/traces/user-preview";
+import { Button } from "@/components/ui/button";
+import { useProjectContext } from "@/contexts/project-context";
+import { type Filter } from "@/lib/actions/common/filters";
+import { track } from "@/lib/posthog";
+import { cn } from "@/lib/utils";
+
+import Metadata from "../metadata";
+import SignalEventsPanel from "../signal-events-panel";
+import { HeaderIconButton } from "./header-icon-button";
+import { HeaderLinkButton } from "./header-link-button";
+import CondensedTimelineControls from "./timeline-toggle";
+import TraceDropdown from "./trace-dropdown";
+import { userTracesUrl } from "./user-traces-url";
+
+const HEADER_ITEM_CLS = "flex items-center h-7";
+
+interface HeaderProps {
+  // Undefined ⇒ the close button is hidden (always-open panel).
+  handleClose?: () => void;
+  spans: TraceViewSpan[];
+  onSearch: (filters: Filter[], search: string) => void;
+  traceId: string;
+}
+
+const Header = ({ handleClose, spans, onSearch, traceId }: HeaderProps) => {
+  const params = useParams();
+  const searchParams = useSearchParams();
+  const projectId = params?.projectId as string;
+  const { project } = useProjectContext();
+  const [isSearchAnimating, setIsSearchAnimating] = useState(false);
+
+  const [tab] = useTraceViewTab();
+  const {
+    trace,
+    condensedTimelineEnabled,
+    setCondensedTimelineEnabled,
+    signalsPanelOpen,
+    setSignalsPanelOpen,
+    traceSignals,
+    initialSearch,
+  } = useTraceViewStore(
+    (state) => ({
+      trace: state.trace,
+      condensedTimelineEnabled: state.condensedTimelineEnabled,
+      setCondensedTimelineEnabled: state.setCondensedTimelineEnabled,
+      signalsPanelOpen: state.signalsPanelOpen,
+      setSignalsPanelOpen: state.setSignalsPanelOpen,
+      traceSignals: state.traceSignals,
+      initialSearch: state.initialSearch,
+    }),
+    shallow
+  );
+
+  useTraceSignals(traceId && projectId ? `/api/projects/${projectId}/traces/${traceId}/signals` : null);
+
+  const fullScreenParams = useMemo(() => {
+    const ps = new URLSearchParams(searchParams);
+    if (params.evaluationId) {
+      ps.set("evaluationId", params.evaluationId as string);
+    }
+    return ps;
+  }, [params.evaluationId, searchParams]);
+
+  const signalCount = traceSignals.length;
+
+  const sessionId = trace?.sessionId;
+  const hasSession = sessionId && sessionId !== "<null>" && sessionId !== "";
+
+  const handleOpenSession = useCallback(() => {
+    if (!hasSession) return;
+    track("sessions", "detail_opened", { source: "trace_header" });
+    const encodedSessionId = sessionId.split("/").map(encodeURIComponent).join("/");
+    window.open(`/project/${projectId}/sessions/${encodedSessionId}`, "_blank");
+  }, [hasSession, sessionId, projectId]);
+
+  const userId = trace?.userId;
+  const hasUser = userId && userId !== "<null>" && userId !== "";
+
+  const { tags: traceTags } = useTraceTags(traceId);
+  const hasRow2 = hasSession || hasUser || traceTags.length > 0;
+
+  const handleOpenUserTraces = useCallback(() => {
+    if (!hasUser) return;
+    window.open(userTracesUrl(projectId, userId, project?.logRetentionDays), "_blank");
+  }, [hasUser, userId, projectId, project?.logRetentionDays]);
+
+  return (
+    <div className="relative flex flex-col px-2 pt-1.5 pb-2 flex-shrink-0">
+      {/* Row 1: core trace controls + actions (share justified to end) */}
+      <div className="flex items-center gap-1">
+        <div className="flex items-center flex-1 min-w-0">
+          {!params?.traceId && (
+            <span className={cn(HEADER_ITEM_CLS)}>
+              {handleClose && (
+                <Button
+                  aria-label="Collapse panel"
+                  variant="ghost"
+                  size="icon"
+                  className="hover:overlay-hover"
+                  onClick={handleClose}
+                >
+                  <ChevronsRight className="w-4.5 h-4.5" />
+                </Button>
+              )}
+              {trace && (
+                <NextLink passHref href={`/project/${projectId}/traces/${trace?.id}?${fullScreenParams.toString()}`}>
+                  <Button aria-label="Expand" variant="ghost" size="icon" className="hover:overlay-hover">
+                    <Maximize className="w-3.5 h-3.5" />
+                  </Button>
+                </NextLink>
+              )}
+            </span>
+          )}
+          {trace && (
+            <span className={HEADER_ITEM_CLS}>
+              <TraceDropdown traceId={traceId} />
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {signalCount > 0 && (
+            <span className={HEADER_ITEM_CLS}>
+              <HeaderIconButton
+                icon={<Radio className={cn({ "text-primary-text": signalsPanelOpen })} size={14} />}
+                label={`Signals (${signalCount})`}
+                active={signalsPanelOpen}
+                onClick={() => setSignalsPanelOpen(!signalsPanelOpen)}
+              />
+            </span>
+          )}
+          {trace?.metadata && (
+            <span className={HEADER_ITEM_CLS}>
+              <Metadata metadata={trace?.metadata} />
+            </span>
+          )}
+          <span className={HEADER_ITEM_CLS}>
+            <TraceTagsButton traceId={traceId} />
+          </span>
+          {trace && <ShareTraceButton projectId={projectId} />}
+        </div>
+      </div>
+      {/* Row 2: context pills (session, user, tags) */}
+      {hasRow2 && (
+        <div className="flex flex-wrap items-center gap-1 mt-1.5">
+          {hasSession && (
+            <span className={HEADER_ITEM_CLS}>
+              <SessionPreview projectId={projectId} sessionId={sessionId} currentTraceId={traceId}>
+                <HeaderLinkButton
+                  icon={<Layers size={14} className="flex-shrink-0" />}
+                  label={sessionId}
+                  onClick={handleOpenSession}
+                  className="max-w-56"
+                />
+              </SessionPreview>
+            </span>
+          )}
+          {hasUser && (
+            <span className={HEADER_ITEM_CLS}>
+              <UserPreview projectId={projectId} userId={userId}>
+                <HeaderLinkButton
+                  icon={<User size={14} className="flex-shrink-0" />}
+                  label={userId}
+                  onClick={handleOpenUserTraces}
+                  className="max-w-40"
+                />
+              </UserPreview>
+            </span>
+          )}
+          <TraceTagsPills traceId={traceId} />
+        </div>
+      )}
+      <AnimatePresence>
+        {signalsPanelOpen && (
+          <SignalEventsPanel
+            traceId={traceId}
+            onClose={() => {
+              track("traces", "signals_panel_closed");
+              setSignalsPanelOpen(false);
+            }}
+            className="mt-2"
+          />
+        )}
+      </AnimatePresence>
+      {/* Search targets the tree/transcript span list — hide it in custom render view. */}
+      <AnimatePresence initial={false}>
+        {tab !== "custom" && (
+          <motion.div
+            // Clip only while the height animates — a persistent overflow-hidden
+            // would cut off the search suggestions dropdown.
+            className={cn("flex items-center gap-2", isSearchAnimating && "overflow-hidden")}
+            initial={{ height: 0, opacity: 0, marginTop: 0 }}
+            animate={{ height: "auto", opacity: 1, marginTop: 8 }}
+            exit={{ height: 0, opacity: 0, marginTop: 0 }}
+            transition={{ duration: 0.2, ease: "easeInOut" }}
+            onAnimationStart={() => setIsSearchAnimating(true)}
+            onAnimationComplete={() => setIsSearchAnimating(false)}
+          >
+            <TraceViewSearch
+              spans={spans}
+              onSubmit={onSearch}
+              className="flex-1"
+              initialSearch={initialSearch || undefined}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {spans.length > 0 && (
+        <CondensedTimelineControls enabled={condensedTimelineEnabled} setEnabled={setCondensedTimelineEnabled} />
+      )}
+    </div>
+  );
+};
+
+export default memo(Header);
